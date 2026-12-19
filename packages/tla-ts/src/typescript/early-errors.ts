@@ -161,7 +161,7 @@ const getNodeParse = (sourceFile: ts.SourceFile, isScript = isScriptFile(sourceF
     );
   if (run.error !== undefined) return undefined;
   if (run.status === 0) return { error: undefined };
-  const lines = run.stderr.split("\n");
+  const lines = run.stderr.split(/\r?\n/);
   const message = lines.find((line) => line.startsWith("SyntaxError: "));
   const line = /:(\d+)$/.exec(lines.find((inner) => /:\d+$/.test(inner)) ?? "")?.[1];
   return message === undefined

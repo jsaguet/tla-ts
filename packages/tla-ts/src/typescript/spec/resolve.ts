@@ -1,7 +1,8 @@
 import ts from "@typescript/typescript6";
 import { TlaTypeScriptError } from "../../errors";
 import { containsModuleSyntax } from "../early-errors";
-import { isNodeModule } from "../common-js";
+import { getParentDirectory, isNodeModule, isRootDirectory } from "../common-js";
+import { getSlashPath } from "../host-env";
 import { getProject, getProjectOptions } from "../program";
 import { getHostSystem, type ProgramSystem } from "../system";
 import { stripTypes } from "./strip-types";
@@ -14,7 +15,7 @@ const NODE_OPTIONS: ts.CompilerOptions = {
 
 const BUNDLER_EXTENSIONS = [".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs", ".json"];
 
-const RESOLVER_URL = "file:///tla-ts-resolve.mjs";
+const RESOLVER_URL = "file:///C:/tla-ts-resolve.mjs";
 const RESOLVE_REQUEST = "tla-ts:resolve";
 
 // The codes of the errors that Node's resolution throws where it finds no file for a specifier.
@@ -143,13 +144,11 @@ const isRequireNotFound = (error: Error, specifier: string, containingFile: stri
 const isCaseDependentFailure = (specifier: string, containingFile: string, url: unknown) => {
   const nodePath = process.getBuiltinModule("node:path");
   const name = /^(?:@[^/]*\/)?[^/]*/.exec(specifier)?.[0] ?? "";
-  const segments = nodePath.dirname(containingFile).split("/").slice(1);
-  const directories = [
-    ...segments.map(
-      (_segment, index) => `/${segments.slice(0, segments.length - index).join("/")}`,
-    ),
-    "/",
-  ];
+  const directories = [nodePath.dirname(containingFile)];
+  for (let parent = nodePath.dirname(directories[0]); parent !== directories.at(-1);) {
+    directories.push(parent);
+    parent = nodePath.dirname(parent);
+  }
   const isPackage = !/^(?:\.\.?(?:\/|$)|\/|[A-Za-z][A-Za-z\d+.-]*:)/.test(specifier);
   return [
     ...(typeof url === "string" && url.startsWith("file:")
@@ -260,14 +259,17 @@ const resolveWithNode = (
     if (isRequire) {
       const found = module.createRequire(containingFile).resolve(specifier);
       return {
-        file: process.getBuiltinModule("node:path").isAbsolute(found) ? found : undefined,
+        file: process.getBuiltinModule("node:path").isAbsolute(found)
+          ? getSlashPath(found)
+          : undefined,
         isMissing: false,
         failure: undefined,
       };
     }
     const found = resolveImport(module, specifier, containingFile);
     return {
-      file: found?.startsWith("file:") === true ? url.fileURLToPath(found) : undefined,
+      file:
+        found?.startsWith("file:") === true ? getSlashPath(url.fileURLToPath(found)) : undefined,
       isMissing: false,
       failure: undefined,
     };
@@ -670,8 +672,9 @@ export const createModuleResolver = (entry: string, system: ProgramSystem) => {
             isRequire ? ts.ModuleKind.CommonJS : ts.ModuleKind.ESNext,
           ).resolvedModule;
     const typeScriptFile = typeScriptModule?.resolvedFileName;
+    const drive = /^[A-Za-z]:/.exec(containingFile)?.[0] ?? "";
     const named = /^\.\.?(?:\/|$)/.test(specifier)
-      ? decodeURIComponent(new URL(specifier, `file://${containingFile}`).pathname)
+      ? `${drive}${decodeURIComponent(new URL(specifier, `file://${containingFile.slice(drive.length)}`).pathname)}`
       : undefined;
     if (
       !isRequire &&
@@ -686,7 +689,13 @@ export const createModuleResolver = (entry: string, system: ProgramSystem) => {
     const withNode =
       module === undefined
         ? undefined
-        : resolveWithNode(module, specifier, containingFile, isRequire, isLinkedSync);
+        : resolveWithNode(
+            module,
+            specifier,
+            system.getNodePath(containingFile),
+            isRequire,
+            isLinkedSync,
+          );
     if (
       !isRequire &&
       options.moduleResolution === ts.ModuleResolutionKind.Bundler &&
@@ -737,10 +746,10 @@ export const createModuleResolver = (entry: string, system: ProgramSystem) => {
 };
 
 const getPackageManifest = (path: string, system: ProgramSystem): string | undefined => {
-  const directory = path.slice(0, Math.max(path.lastIndexOf("/"), 1));
-  const manifest = `${directory === "/" ? "" : directory}/package.json`;
+  const directory = getParentDirectory(path);
+  const manifest = `${directory.replace(/\/$/, "")}/package.json`;
   if (system.fileExists(manifest)) return manifest;
-  return directory === "/" ? undefined : getPackageManifest(directory, system);
+  return isRootDirectory(directory) ? undefined : getPackageManifest(directory, system);
 };
 
 export const isTypelessModule = (path: string, system = getHostSystem()) => {

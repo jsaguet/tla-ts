@@ -591,8 +591,7 @@ const DEFINITIONS = [
       file == ModuleAt(s, m).node.file
       path == HostFilePath(file)
       url == HostFileLocation(file)
-      slash == {i \\in DOMAIN path : path[i] = 47 /\\ \\A j \\in DOMAIN path : path[j] = 47 => j <= i}
-      directory == IF slash = {} THEN N(".") ELSE LET i == CHOOSE i \\in slash : TRUE IN IF i = 1 THEN N("/") ELSE SubSeq(path, 1, i - 1)
+      directory == HostFileDirectory(file)
   IN IF path = Empty \\/ url = Empty THEN
        LET stop == CreateBuiltinFunction(o.s, <<"Module", "hostStop">>, 0, <<>>, N("import.meta"))
            d == DefineMetaProperties(stop.s, Val(o), Val(stop), <<N("dirname"), N("filename"), N("main"), N("resolve"), N("url")>>, m = 1)

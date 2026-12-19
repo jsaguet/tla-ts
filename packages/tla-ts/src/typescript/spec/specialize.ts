@@ -1,7 +1,7 @@
 import ts from "@typescript/typescript6";
 import { hasModifier } from "../context";
 import { TlaTypeScriptError } from "../../errors";
-import { isProcessDeclared } from "../common-js";
+import { getParentDirectory, isProcessDeclared } from "../common-js";
 import {
   type FileLocalsAnalysis,
   type FunctionLocalsInfo,
@@ -1318,6 +1318,7 @@ const getSourceRange = (node: ts.Node, sourceFile?: ts.SourceFile) => {
 
 interface SpecializeOptions {
   hasFrameLocals: boolean;
+  getNodePath: (path: string) => string;
 }
 
 export const specialize = (
@@ -6739,7 +6740,6 @@ export const specialize = (
   };
 
   const commonJsCode = (file: ProgramFile, number: number) => {
-    const directory = file.path.slice(0, Math.max(file.path.lastIndexOf("/"), 1));
     const addNode = (code: Operand) =>
       addDefinition(
         defineOperator(
@@ -6749,8 +6749,8 @@ export const specialize = (
             ["file", numeral(fileIds[number - 1])],
             ["kind", string("commonjs")],
             ["code", code],
-            ["filename", codeUnits(file.path)],
-            ["dirname", codeUnits(directory)],
+            ["filename", codeUnits(options.getNodePath(file.path))],
+            ["dirname", codeUnits(options.getNodePath(getParentDirectory(file.path)))],
             ["targets", getTargets(file)],
             ["names", getNames(file)],
             ["failures", getFailures(file)],

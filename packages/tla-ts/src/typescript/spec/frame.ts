@@ -21,7 +21,7 @@ import {
   isTypeReference,
   skipCasts,
 } from "../context";
-import { isProcessDeclared, isProcessExit } from "../common-js";
+import { getModuleSpecifier, isProcessDeclared, isProcessExit } from "../common-js";
 import { createNames, getFreshName } from "../names";
 import { getOuterParts } from "./locals";
 import { getUnitsOf } from "./units";
@@ -1201,15 +1201,9 @@ export const frameModel = (
   );
   // Node finds a module by its real path, from the real path of the file that imports it.
   const getPath = (file: ts.SourceFile) =>
-    system.realpath(system.resolvePath(file.fileName)).replaceAll("\\", "/").split("/");
-  const directory = getPath(sourceFile).slice(0, -1);
-  const getSpecifier = (file: ts.SourceFile) => {
-    const target = getPath(file);
-    const shared = directory.findIndex((part, position) => target[position] !== part);
-    const common = shared === -1 ? directory.length : shared;
-    const steps = directory.length - common;
-    return `${steps === 0 ? "./" : "../".repeat(steps)}${target.slice(common).join("/")}`;
-  };
+    system.realpath(system.resolvePath(file.fileName)).replaceAll("\\", "/");
+  const importer = getPath(sourceFile);
+  const getSpecifier = (file: ts.SourceFile) => getModuleSpecifier(importer, getPath(file));
   const moduleExports = createModuleExports(checker);
   const getReexported = (
     file: ts.SourceFile,

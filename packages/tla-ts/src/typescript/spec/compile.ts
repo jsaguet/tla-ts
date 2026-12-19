@@ -18,7 +18,7 @@ import {
   rejectScriptEarlyErrors,
   WITH_STATEMENT_CANDIDATE,
 } from "../early-errors";
-import { isDeadCode, isProcessDeclared } from "../common-js";
+import { getParentDirectory, isDeadCode, isProcessDeclared } from "../common-js";
 import {
   getCompiledText,
   getRunProgram,
@@ -1261,9 +1261,8 @@ const createParseProgram = (
     },
     host: {
       jsDocParsingMode: ts.JSDocParsingMode.ParseNone,
-      getSourceFile: (name, languageVersion) =>
-        name === fileName ? getSourceFile(languageVersion) : undefined,
-      fileExists: (name) => name === fileName,
+      getSourceFile: (_path, languageVersion) => getSourceFile(languageVersion),
+      fileExists: () => false,
       readFile: () => undefined,
       getDefaultLibFileName: () => "lib.d.ts",
       writeFile: () => {},
@@ -3557,7 +3556,7 @@ const getHostFileLocation = (file: ProgramFile, system: ProgramSystem) =>
     ? "Empty"
     : getUnitsOf(
         file.kind === "commonjs" && !/\.[cm]?ts$/.test(file.path)
-          ? system.resolvePath(file.path)
+          ? system.getNodePath(system.resolvePath(file.path))
           : pathToFileURL(system.resolvePath(file.path)).href,
       );
 
@@ -3802,7 +3801,7 @@ const computeProgramImageKey = (
           optional: [...model.domTables.optional],
           initials: model.domTables.initials,
         }),
-    getHostProcessKey(files, system.resolvePath(fileName), system),
+    getHostProcessKey(files, system.getNodePath(system.resolvePath(fileName)), system),
     JSON.stringify(system.getNavigator() ?? null),
     system.getEnvironmentVariable("NODE_ENV") ?? "",
     String(files.length),
@@ -3951,7 +3950,7 @@ export const compileToJsTla = (
           }
           if (envMatches) {
             const hasProc = hasProcessWordInFiles(loaded);
-            const resolvedEntry = system.resolvePath(fileName);
+            const resolvedEntry = system.getNodePath(system.resolvePath(fileName));
             const host = hasProc ? system.getProcess() : undefined;
             const nextParts = patchProgramHostProcess(found.parts, host, resolvedEntry);
             cachedImage =
@@ -3995,7 +3994,7 @@ export const compileToJsTla = (
         ...runtime.realm.scriptGlobals.map((global) => global.name),
         ...runtime.realm.moduleGlobals.map((global) => global.name),
       ]),
-      { hasFrameLocals: !isRunningAgents },
+      { hasFrameLocals: !isRunningAgents, getNodePath: system.getNodePath },
     );
     const findTimerValue = (node: ts.Node): ts.Node | undefined =>
       isIdentifier(node) &&
@@ -4289,7 +4288,7 @@ export const compileToJsTla = (
     {
       name: "HostProcess",
       arity: 1,
-      text: getHostProcess(files, system.resolvePath(fileName), system),
+      text: getHostProcess(files, system.getNodePath(system.resolvePath(fileName)), system),
     },
     {
       name: "HostBuiltinModule",
@@ -4304,7 +4303,12 @@ export const compileToJsTla = (
     {
       name: "HostFilePath",
       arity: 1,
-      text: `HostFilePath(file) ==\n  CASE ${files.map((file, index) => `file = ${fileIds[index]} -> ${file.kind === "module" ? getUnitsOf(system.resolvePath(file.path)) : "Empty"}`).join("\n    [] ")}`,
+      text: `HostFilePath(file) ==\n  CASE ${files.map((file, index) => `file = ${fileIds[index]} -> ${file.kind === "module" ? getUnitsOf(system.getNodePath(system.resolvePath(file.path))) : "Empty"}`).join("\n    [] ")}`,
+    },
+    {
+      name: "HostFileDirectory",
+      arity: 1,
+      text: `HostFileDirectory(file) ==\n  CASE ${files.map((file, index) => `file = ${fileIds[index]} -> ${file.kind === "module" ? getUnitsOf(system.getNodePath(getParentDirectory(system.resolvePath(file.path)))) : "Empty"}`).join("\n    [] ")}`,
     },
     {
       name: "HostModulePackageJson",
@@ -4313,7 +4317,7 @@ export const compileToJsTla = (
         .map((file, index) => {
           const manifest =
             file.kind === "module" ? getTypeModuleManifest(file.path, system) : undefined;
-          return `file = ${fileIds[index]} -> ${manifest === undefined ? "Empty" : getUnitsOf(manifest)}`;
+          return `file = ${fileIds[index]} -> ${manifest === undefined ? "Empty" : getUnitsOf(system.getNodePath(manifest))}`;
         })
         .join("\n    [] ")}`,
     },
@@ -4773,7 +4777,7 @@ export const compileToJsTla = (
       stringModuleBytes,
     });
     const hasProc = hasProcessWordInFiles(files);
-    const resolvedEntry = system.resolvePath(fileName);
+    const resolvedEntry = system.getNodePath(system.resolvePath(fileName));
     missEntryCache = {
       programImageKey,
       hasProcessWord: hasProc,

@@ -366,6 +366,7 @@ export const HOOKS = new Map([
   ["HostTimeZone", "key"],
   ["HostFileLocation", "file"],
   ["HostFilePath", "file"],
+  ["HostFileDirectory", "file"],
   ["HostModulePackageJson", "file"],
   ["HostReactFile", "file"],
   ["HostProcess", "key"],

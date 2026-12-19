@@ -48,6 +48,7 @@ import {
   getHostProcessKeyFromHost,
   getLiveHostNavigator,
   getLiveHostProcess,
+  getSlashPath,
   patchProgramHostProcess,
 } from "../typescript/host-env";
 import type { Value } from "../values";
@@ -129,7 +130,7 @@ const getMissingRequireText = (text: string) => {
         encoding: "utf8",
       });
     if (reference.status !== 1) return undefined;
-    const lines = reference.stderr.split("\n");
+    const lines = reference.stderr.split(/\r?\n/);
     const frames = lines.filter((line) => line.startsWith("    at "));
     const wrapper = frames.at(-2);
     const compile = frames.at(-1);
@@ -238,7 +239,7 @@ export const getNodeExit = (message: string) => {
     return { code: UNSETTLED_AWAIT_EXIT_CODE, stderr: `Warning: ${text}\n\n\n\n` };
   }
   const isNodeLocation =
-    /^(?:file:\/\/|\/|[A-Za-z]:\\|node:internal\/|<anonymous_script>)[^\n]*:\d+\n/.test(
+    /^(?:file:\/\/|\/|[A-Za-z]:\\|\\\\|node:internal\/|<anonymous_script>)[^\n]*:\d+\n/.test(
       text.replace(/^\n/, ""),
     );
   return isNodeLocation
@@ -608,7 +609,7 @@ const getTypelessWarnings = async (
   const manifest = getTypelessManifest(realPath, text, hostSystem);
   return [...(manifest === undefined ? [] : [{ path: realPath, manifest }]), ...modules].map(
     (module) => ({
-      message: `Module type of ${pathToFileURL(module.path).href} is not specified and it doesn't parse as CommonJS.\nReparsing as ES module because module syntax was detected. This incurs a performance overhead.\nTo eliminate this warning, add "type": "module" to ${module.manifest}.`,
+      message: `Module type of ${pathToFileURL(module.path).href} is not specified and it doesn't parse as CommonJS.\nReparsing as ES module because module syntax was detected. This incurs a performance overhead.\nTo eliminate this warning, add "type": "module" to ${hostSystem.getNodePath(module.manifest)}.`,
       code: "MODULE_TYPELESS_PACKAGE_JSON",
     }),
   );
@@ -731,7 +732,7 @@ const validateEntryImage = (image: CompiledEntryImage, resolvedPath: string): bo
     const [rawPath, expected] = image.realpaths[i];
     let actual = rawPath;
     try {
-      actual = fileSystem.realpathSync(rawPath);
+      actual = getSlashPath(fileSystem.realpathSync(rawPath));
     } catch {
       // Missing path falls back to rawPath, matching ts.sys.realpath.
     }
@@ -949,7 +950,7 @@ const compileJsTlaEntry = async (
   const lines = code.split(/\r\n|[\n\r\u2028\u2029]/);
   const isModule = getModuleFormat(path, text) === "module";
   const realEntryPath = fileSystem.realpathSync(path);
-  recorder?.recordRealpath(path, realEntryPath);
+  recorder?.recordRealpath(path, getSlashPath(realEntryPath));
   const url =
     isModule || /\.[cm]?ts$/.test(path) ? pathToFileURL(realEntryPath).href : realEntryPath;
   const getLocationIn =

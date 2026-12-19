@@ -28,6 +28,13 @@ export interface HostNavigator {
   language: string;
 }
 
+// TypeScript gives a path with forward slashes, and Node gives it with the platform's separators.
+export const getSlashPath = (path: string) =>
+  process.platform === "win32" ? path.replaceAll("\\", "/") : path;
+
+export const getNodePath = (path: string) =>
+  process.platform === "win32" ? path.replaceAll("/", "\\") : path;
+
 const getHostStream = (descriptor: number, stream: NodeJS.WriteStream): HostStream => {
   const isTTY = process.getBuiltinModule("node:tty").isatty(descriptor);
   return {

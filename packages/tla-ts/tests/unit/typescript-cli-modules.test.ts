@@ -61,6 +61,17 @@ const runTscOutput = (directory: string) => {
 };
 
 describe("the CLI with TypeScript files", () => {
+  it("checks a file whose path starts with ./", () => {
+    const directory = copyFixtures("passing");
+    writeFileSync(
+      join(directory, "count.ts"),
+      "let count = 0;\nexport const add = () => {\n  if (count < 2) count++;\n};\nexport const isSmall = () => count < 3;\n",
+    );
+    const result = runCli(directory, ["./count.ts"]);
+    expect(result.stderr).toBe("");
+    expect(result.status).toBe(0);
+  });
+
   it.each([1, 2])(
     "checks a literal route filename containing brackets with expected value %s",
     (expected) => {

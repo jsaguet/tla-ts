@@ -2,6 +2,8 @@ import ts from "@typescript/typescript6";
 import {
   getLiveHostNavigator,
   getLiveHostProcess,
+  getNodePath,
+  getSlashPath,
   type HostNavigator,
   type HostProcess,
 } from "./host-env";
@@ -82,6 +84,7 @@ export interface ProgramSystem {
   readFile: (path: string) => string | undefined;
   realpath: (path: string) => string;
   resolvePath: (path: string) => string;
+  getNodePath: (path: string) => string;
   getCurrentDirectory: () => string;
   getEnvironmentVariable: (name: string) => string | undefined;
   // The process that Node gives a program it runs here, or undefined where no Node runs it.
@@ -93,6 +96,15 @@ export interface ProgramSystem {
 
 export const getHostSystem = (): ProgramSystem => {
   const system = ts.sys;
+  // Node's loader keeps the case of a Windows path, and TypeScript's realpath gives the disk's case.
+  const getRealPath = (path: string) => {
+    if (process.platform !== "win32") return system.realpath?.(path) ?? path;
+    try {
+      return getSlashPath(process.getBuiltinModule("node:fs").realpathSync(path));
+    } catch {
+      return path;
+    }
+  };
   return {
     isHost: true,
     useCaseSensitiveFileNames: system.useCaseSensitiveFileNames,
@@ -101,9 +113,10 @@ export const getHostSystem = (): ProgramSystem => {
     getDirectories: system.getDirectories,
     readDirectory: system.readDirectory,
     readFile: (path) => system.readFile(path),
-    realpath: (path) => system.realpath?.(path) ?? path,
-    resolvePath: system.resolvePath,
-    getCurrentDirectory: system.getCurrentDirectory,
+    realpath: getRealPath,
+    resolvePath: (path) => getSlashPath(system.resolvePath(path)),
+    getNodePath,
+    getCurrentDirectory: () => getSlashPath(system.getCurrentDirectory()),
     getEnvironmentVariable: (name) => process.env[name],
     getProcess: getLiveHostProcess,
     getNavigator: getLiveHostNavigator,
@@ -163,6 +176,7 @@ export const createMemorySystem = (
     readFile: (path) => texts.get(resolveFromRoot(path)),
     realpath: resolveFromRoot,
     resolvePath: resolveFromRoot,
+    getNodePath: (path) => path,
     getCurrentDirectory: () => "/",
     getEnvironmentVariable: (name) => (name === "NODE_ENV" ? "production" : undefined),
     getProcess: () => undefined,

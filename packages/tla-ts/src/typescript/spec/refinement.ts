@@ -6,7 +6,7 @@ import { TlaTypeScriptError } from "../../errors";
 import { parseModule } from "../../parser";
 import type { GraphState, StateGraph } from "../../state-graph";
 import { formatValue, isFunctionValue, toFiniteFunction, type Value } from "../../values";
-import { joinPath } from "../common-js";
+import { getParentDirectory, joinPath } from "../common-js";
 import type { ProgramSystem } from "../system";
 import type { JsTlaSpec } from "./compile";
 import type { ModelRefinement } from "./frame";
@@ -107,14 +107,9 @@ const specHasLiveness = (parsed: Module, specName: string | undefined): boolean 
   return hasLivenessInExpression(body, operators, new Set([specName]));
 };
 
-const getDirectory = (filePath: string) => {
-  const slash = filePath.lastIndexOf("/");
-  return slash === -1 ? "." : slash === 0 ? "/" : filePath.slice(0, slash);
-};
-
 const resolveTargetPath = (fileName: string, target: string, system: ProgramSystem): string => {
   const resolvedEntry = system.resolvePath(fileName);
-  const directory = getDirectory(resolvedEntry);
+  const directory = getParentDirectory(resolvedEntry);
   const candidate = target.startsWith("/") ? target : joinPath(directory, target);
   const resolved = system.resolvePath(candidate);
   if (system.fileExists(resolved)) return resolved;
@@ -149,7 +144,7 @@ const prepareTlaRefinement = (
       `@refines target ${refinement.target} declares no VARIABLES to map to`,
     );
   }
-  const directory = getDirectory(targetPath);
+  const directory = getParentDirectory(targetPath);
   const cfgPath = targetPath.replace(/\.tla$/i, ".cfg");
   const cfgText = system.readFile(cfgPath);
   const parsedCfg = cfgText === undefined ? undefined : parseConfig(cfgText);
